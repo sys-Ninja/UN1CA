@@ -22,6 +22,11 @@ if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
 fi
 
 GRADLE_BIN="$(command -v gradle || true)"
+# The AGP/Kotlin plugin versions used here do not support Gradle 9+, which
+# newer runner images ship by default; fall back to the pinned 8.x download.
+if [ -n "$GRADLE_BIN" ] && ! "$GRADLE_BIN" --version 2>/dev/null | grep -q '^Gradle 8\.'; then
+    GRADLE_BIN=""
+fi
 if [ -z "$GRADLE_BIN" ]; then
     GRADLE_HOME="$SRC_DIR/out/gradle-$GRADLE_VERSION"
     if [ ! -x "$GRADLE_HOME/bin/gradle" ]; then
