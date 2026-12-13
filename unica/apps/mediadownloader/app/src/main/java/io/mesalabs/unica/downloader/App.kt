@@ -6,16 +6,12 @@ import android.app.NotificationManager
 import android.content.Context
 import android.provider.Settings
 import android.util.Log
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import java.util.concurrent.TimeUnit
 
 class App : Application() {
 
@@ -49,6 +45,7 @@ class App : Application() {
         createChannels()
         appScope.launch {
             ensureInit(this@App)
+            if (libReady) UpdateManager.catchUpIfNeeded(this@App)
         }
         if (Prefs.get(this).autoUpdate) scheduleUpdate()
         if (Prefs.get(this).clipboardMonitor && Prefs.get(this).enabled) {
@@ -56,15 +53,10 @@ class App : Application() {
         }
     }
 
-    fun scheduleUpdate() {
-        val req = PeriodicWorkRequestBuilder<UpdateWorker>(1, TimeUnit.DAYS).build()
-        WorkManager.getInstance(this)
-            .enqueueUniquePeriodicWork("ytdlp_update", ExistingPeriodicWorkPolicy.KEEP, req)
-    }
+    /** Daily refresh at local midnight. [replace] restarts the countdown. */
+    fun scheduleUpdate(replace: Boolean = false) = UpdateScheduler.schedule(this, replace)
 
-    fun cancelUpdate() {
-        WorkManager.getInstance(this).cancelUniqueWork("ytdlp_update")
-    }
+    fun cancelUpdate() = UpdateScheduler.cancel(this)
 
     private fun createChannels() {
         val nm = getSystemService(NotificationManager::class.java)

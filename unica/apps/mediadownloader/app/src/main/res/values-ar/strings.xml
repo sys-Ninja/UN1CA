@@ -13,6 +13,16 @@
     <string name="notif_failed">فشل التحميل</string>
     <string name="extract_failed">تعذر التحميل من هذه المنصة حاليًا. قد يعود للعمل بعد التحديث القادم للمستخرجات.</string>
 
+    <string name="notif_retrying">جارٍ تجربة طريقة أخرى (%1$d/%2$d)…</string>
+    <string name="err_private">هذا الفيديو خاص.</string>
+    <string name="err_members">هذا الفيديو لأعضاء القناة فقط.</string>
+    <string name="err_geo">هذا الفيديو غير متاح في منطقتك.</string>
+    <string name="err_login">هذا الموقع يطلب تسجيل الدخول لتحميل هذا الرابط.</string>
+    <string name="err_unsupported">هذا الرابط غير مدعوم.</string>
+    <string name="err_unavailable">تم حذف هذا الفيديو أو أنه غير متاح.</string>
+    <string name="err_network">مشكلة في الشبكة. تحقق من الاتصال وحاول مرة أخرى.</string>
+    <string name="err_no_video">الموقع أعاد الصوت فقط لهذا الرابط، لذلك لم يُحفظ فيديو.</string>
+
     <string name="clip_notif_title">تحميل الرابط اللي نسخته؟</string>
     <string name="clip_monitor_running">مراقبة الروابط تعمل في الخلفية…</string>
     <string name="clip_monitor_stop">إيقاف</string>

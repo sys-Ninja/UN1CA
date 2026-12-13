@@ -14,6 +14,16 @@
     <string name="notif_failed">Download failed</string>
     <string name="extract_failed">Downloading from this platform is not available right now. It may work again after the next extractor update.</string>
 
+    <string name="notif_retrying">Trying another method (%1$d/%2$d)…</string>
+    <string name="err_private">This video is private.</string>
+    <string name="err_members">This video is for channel members only.</string>
+    <string name="err_geo">This video is not available in your region.</string>
+    <string name="err_login">This site requires a sign-in to download this link.</string>
+    <string name="err_unsupported">This link is not supported.</string>
+    <string name="err_unavailable">This video was removed or is unavailable.</string>
+    <string name="err_network">Network problem. Check your connection and try again.</string>
+    <string name="err_no_video">The site returned audio only for this link, so no video was saved.</string>
+
     <string name="clip_notif_title">Download the link you copied?</string>
     <string name="clip_monitor_running">Watching clipboard for media links</string>
     <string name="clip_monitor_stop">Stop</string>

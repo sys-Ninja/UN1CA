@@ -59,7 +59,40 @@ class Prefs private constructor(private val ctx: Context) {
         get() = sp.getInt("last_clip_hash", 0)
         set(v) = sp.edit().putInt("last_clip_hash", v).apply()
 
+    /** Where the daily engine-profile refresh is fetched from. Blank disables it. */
+    var profileUrl: String
+        get() = Settings.System.getString(resolver, "unica_dl_profile_url") ?: DEFAULT_PROFILE_URL
+        set(v) = Settings.System.putString(resolver, "unica_dl_profile_url", v).let { }
+
+    /** Audio language picked last time; pre-selected when the next video offers it. */
+    var lastAudioLang: String
+        get() = sp.getString("last_audio_lang", "") ?: ""
+        set(v) = sp.edit().putString("last_audio_lang", v).apply()
+
+    /** "mp3" or "m4a". */
+    var lastAudioFormat: String
+        get() = sp.getString("last_audio_format", "mp3") ?: "mp3"
+        set(v) = sp.edit().putString("last_audio_format", v).apply()
+
+    /** Options the bundled yt-dlp rejected; they are skipped until the next yt-dlp update. */
+    var unsupportedOptions: Set<String>
+        get() = HashSet(sp.getStringSet("unsupported_opts", emptySet()) ?: emptySet())
+        set(v) = sp.edit().putStringSet("unsupported_opts", HashSet(v)).apply()
+
+    var lastUpdateAttempt: Long
+        get() = sp.getLong("last_update_attempt", 0L)
+        set(v) = sp.edit().putLong("last_update_attempt", v).apply()
+
+    /** Short human readable outcome of the last update run. */
+    var lastUpdateResult: String
+        get() = sp.getString("last_update_result", "") ?: ""
+        set(v) = sp.edit().putString("last_update_result", v).apply()
+
     companion object {
+        const val DEFAULT_PROFILE_URL =
+            "https://raw.githubusercontent.com/sys-Ninja/UN1CA/sixteen/" +
+                "unica/apps/mediadownloader/remote/engine-profile.json"
+
         @Volatile private var inst: Prefs? = null
 
         fun get(ctx: Context): Prefs = inst ?: synchronized(this) {

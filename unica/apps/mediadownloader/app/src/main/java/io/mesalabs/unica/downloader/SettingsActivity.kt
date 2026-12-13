@@ -88,10 +88,7 @@ class SettingsActivity : AppCompatActivity() {
                     summary = getString(R.string.updating)
                     viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
                         val ok = try {
-                            YoutubeDL.getInstance()
-                                .updateYoutubeDL(ctx, YoutubeDL.UpdateChannel.NIGHTLY)
-                            prefs.lastUpdateCheck = System.currentTimeMillis()
-                            true
+                            UpdateManager.refreshAll(ctx, force = true) != UpdateManager.Outcome.FAILED
                         } catch (e: Exception) { false }
                         withContext(Dispatchers.Main) {
                             summary = null
