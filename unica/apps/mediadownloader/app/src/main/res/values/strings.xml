@@ -14,6 +14,16 @@
     <string name="notif_failed">Download failed</string>
     <string name="extract_failed">Downloading from this platform is not available right now. It may work again after the next extractor update.</string>
 
+    <string name="notif_retrying">Trying another method (%1$d/%2$d)…</string>
+    <string name="err_private">This video is private.</string>
+    <string name="err_members">This video is for channel members only.</string>
+    <string name="err_geo">This video is not available in your region.</string>
+    <string name="err_login">This site requires a sign-in to download this link.</string>
+    <string name="err_unsupported">This link is not supported.</string>
+    <string name="err_unavailable">This video was removed or is unavailable.</string>
+    <string name="err_network">Network problem. Check your connection and try again.</string>
+    <string name="err_no_video">The site returned audio only for this link, so no video was saved.</string>
+
     <string name="clip_notif_title">Download the link you copied?</string>
     <string name="clip_monitor_running">Watching clipboard for media links</string>
     <string name="clip_monitor_stop">Stop</string>
@@ -41,8 +51,6 @@
     <string name="sort_name">Name</string>
     <string name="items_stat">%1$d files • %2$s</string>
 
-    <string name="btn_best_video">Download video (best quality)</string>
-    <string name="btn_audio_only">Audio only (MP3)</string>
 
     <string name="playlist_detected">Playlist detected (%1$d items)</string>
     <string name="playlist_all">Download all</string>
@@ -82,12 +90,22 @@
     <string name="update_failed">Update failed</string>
     <string name="pref_universal_extractor">Universal Mode (All Websites)</string>
     <string name="pref_universal_extractor_sum">Detect media links from any supported website automatically</string>
-    <string name="quality_best_chip">🌟 Best</string>
-    <string name="quality_1080_chip">1080p</string>
-    <string name="quality_720_chip">720p</string>
-    <string name="quality_480_chip">480p</string>
-    <string name="quality_audio_chip">🎵 Audio</string>
     <string name="btn_download_now">Download</string>
-    <string name="btn_download_with_quality">Download (%1)</string>
-    <string name="quality_header">Quality:</string>
+
+    <string name="mode_video">Video</string>
+    <string name="mode_audio">Audio</string>
+    <string name="section_quality">Quality</string>
+    <string name="audio_language">Audio language</string>
+    <string name="pick_audio_title">Choose audio language</string>
+    <string name="track_default">Default</string>
+    <string name="track_original">Original</string>
+    <string name="track_dubbed">Dubbed</string>
+    <string name="track_ai_dubbed">AI dubbed</string>
+    <string name="badge_best">BEST</string>
+    <string name="loading_formats">Reading every available quality…</string>
+    <string name="formats_failed">Could not read every quality. Standard options are shown.</string>
+    <string name="audio_mp3">MP3</string>
+    <string name="audio_m4a">M4A (AAC)</string>
+    <string name="btn_download_fmt">Download · %1$s</string>
+    <string name="btn_download_fmt_size">Download · %1$s · %2$s</string>
 </resources>

@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- One UI blue accent instead of the default Material purple. -->
     <style name="Theme.Downloader" parent="Theme.Material3.DayNight">
         <item name="android:windowActivityTransitions">true</item>
+        <item name="colorPrimary">@color/oneui_primary</item>
+        <item name="colorOnPrimary">@color/oneui_on_primary</item>
+        <item name="colorPrimaryContainer">@color/oneui_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/oneui_on_primary_container</item>
+        <item name="colorSecondaryContainer">@color/oneui_primary_container</item>
+        <item name="colorOnSecondaryContainer">@color/oneui_on_primary_container</item>
     </style>
 
     <!--
@@ -17,6 +24,22 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowIsFloating">false</item>
         <item name="android:windowAnimationStyle">@null</item>
+        <item name="colorPrimary">@color/oneui_primary</item>
+        <item name="colorOnPrimary">@color/oneui_on_primary</item>
+        <item name="colorPrimaryContainer">@color/oneui_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/oneui_on_primary_container</item>
+        <item name="colorSecondaryContainer">@color/oneui_primary_container</item>
+        <item name="colorOnSecondaryContainer">@color/oneui_on_primary_container</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.Downloader.BottomSheetDialog</item>
+    </style>
+
+    <!-- The sheet layout paints its own rounded background, so the container stays clear. -->
+    <style name="ThemeOverlay.Downloader.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.Downloader.BottomSheet</item>
+    </style>
+
+    <style name="Widget.Downloader.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@android:color/transparent</item>
     </style>
 
     <!-- Pill-shaped filled button (primary action) — One UI uses 28dp corners -->

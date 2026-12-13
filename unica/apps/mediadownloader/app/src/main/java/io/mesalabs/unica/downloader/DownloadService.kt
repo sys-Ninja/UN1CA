@@ -132,82 +132,128 @@ class DownloadService : Service() {
             .map { it.absolutePath }
             .toHashSet()
 
-        var attempt = 0
-        while (true) {
+        val isPlaylist = item.playlistTitle != null || DownloadRepo.isPlaylistUrl(item.url)
+        val strategies = Profiles.current(this).strategies
+        var reason: String? = null
+
+        for ((index, strategy) in strategies.withIndex()) {
+            if (strategy.updateFirst) {
+                val updated = UpdateManager.refreshIfStale(this)
+                // Nothing new to try: repeating the previous attempt unchanged only wastes time.
+                if (!updated && strategy.options.isEmpty() && !strategy.relaxFormat) continue
+            }
+            if (index > 0) {
+                val status = getString(R.string.notif_retrying, index + 1, strategies.size)
+                DownloadRepo.update(item.id) { it.progress = 0f; it.line = status }
+                notifyProgress(item.id, item.title, 0f, status, thumb)
+            }
+
+            var failure: String? = null
+            var response: com.yausername.youtubedl_android.YoutubeDLResponse? = null
             try {
-                val request = DownloadRepo.buildRequest(this, item)
-                val resp = YoutubeDL.getInstance()
-                    .execute(request, item.id) { progress, etaSec, line ->
-                        DownloadRepo.update(item.id) {
-                            it.progress = progress
-                            it.etaSeconds = etaSec
-                            it.line = line
-                        }
-                        notifyProgress(item.id, item.title, progress, line, thumb)
+                response = Engine.execute(
+                    this, item.url, DownloadRepo.buildOptions(this, item, strategy), item.id
+                ) { progress, etaSec, line ->
+                    DownloadRepo.update(item.id) {
+                        it.progress = progress
+                        it.etaSeconds = etaSec
+                        it.line = line
                     }
-                Log.i(App.TAG, "done ${item.id}: ${resp.elapsedTime}ms")
-
-                // Find newly added files (diff against pre-download snapshot)
-                val newFiles: List<String> = dlDir.walkTopDown()
-                    .filter { it.isFile && it.absolutePath !in before }
-                    .filter { f ->
-                        !f.name.endsWith(".part") &&
-                        !f.name.endsWith(".ytdl") &&
-                        !f.name.endsWith(".temp")
-                    }
-                    .map { it.absolutePath }
-                    .toList()
-
-                val filePath = newFiles.firstOrNull()
-                val resolvedTitle = if (item.title == item.url || item.title.startsWith("http")) {
-                    filePath?.let { File(it).nameWithoutExtension.replace('_', ' ') } ?: item.title
-                } else item.title
-
-                DownloadRepo.update(item.id) {
-                    it.title = resolvedTitle
-                    it.status = DlStatus.DONE
-                    it.progress = 100f
-                    it.filePath = filePath
+                    notifyProgress(item.id, item.title, progress, line, thumb)
                 }
-                // Cancel the "in-progress" notification first
-                nm.cancel(item.id.hashCode())
-                // Scan all new files so Gallery/Studio see them immediately
-                scanFiles(newFiles)
-                val finalItem = if (newFiles.size > 1) {
-                    item.copy(title = "$resolvedTitle (${newFiles.size} items)")
-                } else {
-                    item.copy(title = resolvedTitle)
-                }
-                notifyDone(finalItem, thumb)
-                return
+                Log.i(App.TAG, "done ${item.id} via ${strategy.name}: ${response.elapsedTime}ms")
             } catch (e: YoutubeDL.CanceledException) {
                 DownloadRepo.update(item.id) { it.status = DlStatus.CANCELLED }
                 nm.cancel(item.id.hashCode())
                 return
             } catch (e: Exception) {
-                Log.e(App.TAG, "download failed (attempt $attempt)", e)
-                if (attempt == 0) {
-                    attempt = 1
-                    try {
-                        YoutubeDL.getInstance()
-                            .updateYoutubeDL(this, YoutubeDL.UpdateChannel.NIGHTLY)
-                        Prefs.get(this).lastUpdateCheck = System.currentTimeMillis()
-                        continue
-                    } catch (u: Exception) {
-                        Log.w(App.TAG, "recovery update failed", u)
-                    }
-                }
-                DownloadRepo.update(item.id) {
-                    it.status = DlStatus.FAILED
-                    it.error = e.message
-                }
-                notifyFailed(item)
-                return
+                failure = Engine.cleanError(e.message)
+                Log.e(App.TAG, "download failed via ${strategy.name}: $failure", e)
             }
+
+            val outputs = collectOutputs(dlDir, before, response?.out)
+
+            if (failure != null) {
+                // A playlist where some items succeeded is still a (partial) success.
+                if (!(isPlaylist && outputs.isNotEmpty())) {
+                    reason = failure
+                    if (Engine.isFatal(this, failure)) break
+                    continue
+                }
+            }
+
+            val problem = verify(item, outputs)
+            if (problem != null) {
+                Log.w(App.TAG, "result rejected via ${strategy.name}: $problem")
+                reason = problem
+                if (problem == Engine.MARK_NO_VIDEO) outputs.forEach { it.delete() }
+                continue
+            }
+
+            finishSuccess(item, outputs, thumb)
+            return
         }
+
+        DownloadRepo.update(item.id) {
+            it.status = DlStatus.FAILED
+            it.error = reason
+        }
+        nm.cancel(item.id.hashCode())
+        notifyFailed(item, Engine.friendlyError(this, reason))
     }
 
+    /** Files this run produced, including ones yt-dlp reported as already present. */
+    private fun collectOutputs(dlDir: File, before: Set<String>, stdout: String?): List<File> {
+        val fresh = dlDir.walkTopDown()
+            .filter { it.isFile && it.absolutePath !in before && MediaCheck.isFinalOutput(it) }
+            .toMutableList()
+        if (stdout != null) {
+            val already = Regex("""\[download\]\s+(.+?)\s+has already been downloaded""")
+            stdout.lineSequence()
+                .mapNotNull { already.find(it)?.groupValues?.get(1) }
+                .map { File(it) }
+                .filter { it.isFile && MediaCheck.isFinalOutput(it) && fresh.none { f -> f.path == it.path } }
+                .forEach { fresh.add(it) }
+        }
+        return fresh
+    }
 
+    /** Returns null when the result is acceptable, otherwise a short reason. */
+    private fun verify(item: DownloadItem, outputs: List<File>): String? {
+        if (outputs.isEmpty()) return "no output file was produced"
+        if (item.audioOnly) return null
+        // "null" (could not tell) counts as fine; only a definite "no picture" is rejected.
+        val hasPicture = outputs.any { MediaCheck.hasVideo(it.absolutePath) != false }
+        return if (hasPicture) null else Engine.MARK_NO_VIDEO
+    }
+
+    private fun finishSuccess(item: DownloadItem, outputs: List<File>, thumb: Bitmap?) {
+        val paths = outputs.map { it.absolutePath }
+        val filePath = paths.firstOrNull()
+        val resolvedTitle = if (item.title == item.url || item.title.startsWith("http")) {
+            filePath?.let {
+                File(it).nameWithoutExtension.replace(Regex("""\s*\[\d+p\]$"""), "")
+            } ?: item.title
+        } else item.title
+
+        DownloadRepo.update(item.id) {
+            it.title = resolvedTitle
+            it.status = DlStatus.DONE
+            it.progress = 100f
+            it.filePath = filePath
+            it.fileSize = filePath?.let { p -> File(p).length() } ?: 0L
+        }
+        // Cancel the "in-progress" notification first
+        nm.cancel(item.id.hashCode())
+        // Scan all new files so Gallery/Studio see them immediately
+        scanFiles(paths)
+        val finalItem = if (paths.size > 1) {
+            item.copy(title = "$resolvedTitle (${paths.size} items)")
+        } else {
+            item.copy(title = resolvedTitle)
+        }
+        notifyDone(finalItem, thumb)
+    }
 
     private fun baseNotification(text: String): Notification =
         NotificationCompat.Builder(this, App.CHANNEL_PROGRESS)
@@ -252,7 +298,7 @@ class DownloadService : Service() {
         nm.notify(item.id.hashCode(), builder.build())
     }
 
-    private fun notifyFailed(item: DownloadItem) {
+    private fun notifyFailed(item: DownloadItem, reason: String) {
         val open = PendingIntent.getActivity(
             this, item.id.hashCode(),
             Intent(this, DownloadsActivity::class.java),
@@ -262,7 +308,8 @@ class DownloadService : Service() {
             NotificationCompat.Builder(this, App.CHANNEL_DONE)
                 .setSmallIcon(android.R.drawable.stat_notify_error)
                 .setContentTitle(getString(R.string.notif_failed))
-                .setContentText(getString(R.string.extract_failed))
+                .setContentText(reason)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(reason))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build())

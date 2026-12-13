@@ -3,14 +3,10 @@ package io.mesalabs.unica.downloader
 import android.content.Context
 import android.net.Uri
 import android.util.Log
-import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 
 enum class DlStatus {
@@ -33,16 +29,15 @@ data class DownloadItem(
     var filePath: String? = null,
     var error: String? = null,
     var fileSize: Long = 0L,
-    var dateAdded: Long = System.currentTimeMillis()
-)
-
-data class VideoMeta(
-    val url: String,
-    val title: String,
-    val thumbnail: String?,
-    val isPlaylist: Boolean,
-    val playlistTitle: String?,
-    val entries: List<Pair<Int, String>>,
+    var dateAdded: Long = System.currentTimeMillis(),
+    // Exact choices made in the sheet (all optional, see FormatPlanner).
+    val videoFormatId: String? = null,
+    val videoMuxed: Boolean = false,
+    val audioFormatId: String? = null,
+    val audioLang: String? = null,
+    val heightCap: Int? = null,
+    /** "mp3" or "m4a", only used when [audioOnly]. */
+    val audioContainer: String = "mp3",
 )
 
 object DownloadRepo {
@@ -155,118 +150,70 @@ object DownloadRepo {
         return null
     }
 
-    fun fetchMeta(url: String): VideoMeta {
-        App.instance.ensureInit()
-        val isPl = isPlaylistUrl(url)
-        val req = YoutubeDLRequest(url).apply {
-            addOption("--dump-single-json")
-            addOption("--no-warnings")
-            addOption("--no-check-certificates")
-            addOption("-R", "2")
-            addOption("--socket-timeout", "25")
-            if (isPl) {
-                addOption("--yes-playlist")
-                addOption("--flat-playlist")
-                addOption("--playlist-end", "100")
-            } else {
-                addOption("--no-playlist")
-            }
-            // Fast extractor arguments for YouTube to avoid JS engine bottlenecks
-            addOption("--extractor-args", "youtube:player_client=android,web;skip=dash,translated_subs")
-            addOption("--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
-            if (isTikTok(url)) {
-                addOption("--referer", "https://www.tiktok.com/")
-            }
-        }
-        val out = YoutubeDL.getInstance().execute(req).out
-        val json = JSONObject(out.substring(out.indexOf('{')))
-        val isPlaylist = json.optString("_type") == "playlist" || json.has("entries")
-        val entries = mutableListOf<Pair<Int, String>>()
-        if (isPlaylist) {
-            val arr: JSONArray = json.optJSONArray("entries") ?: JSONArray()
-            for (i in 0 until arr.length()) {
-                val e = arr.optJSONObject(i) ?: continue
-                entries.add(i + 1 to e.optString("title", "#${i + 1}"))
-            }
-        }
-        val thumb = json.optString("thumbnail").takeIf { it.isNotBlank() } ?: getQuickThumbnail(url)
-        return VideoMeta(
-            url = url,
-            title = json.optString("title", url),
-            thumbnail = thumb,
-            isPlaylist = isPlaylist,
-            playlistTitle = if (isPlaylist) json.optString("title") else null,
-            entries = entries,
-        )
-    }
-
     fun sanitize(name: String): String =
         name.replace(Regex("[\\/:*?\"<>|]"), "_").trim().take(120).ifBlank { "playlist" }
 
-    fun buildRequest(ctx: Context, item: DownloadItem): YoutubeDLRequest {
-        App.instance.ensureInit(ctx)
+    /**
+     * Builds the complete yt-dlp option list for one download attempt.
+     * [strategy] decides which recovery variant (client set, relaxed format...) is used.
+     */
+    fun buildOptions(ctx: Context, item: DownloadItem, strategy: Strategy): List<Opt> {
         val prefs = Prefs.get(ctx)
         val baseDir = File(prefs.downloadDir)
         val isPl = item.playlistTitle != null || isPlaylistUrl(item.url)
-        val outTemplate: String
-        if (isPl && prefs.organizePlaylists) {
-            val folderName = sanitize(item.playlistTitle ?: "Playlist")
-            val dir = File(baseDir, folderName)
-            outTemplate = "${dir.absolutePath}/%(playlist_index|0)02d - %(title).100B.%(ext)s"
+
+        // Keep the quality in the file name so two qualities of one video never collide
+        // (yt-dlp would otherwise report "already downloaded" for the second one).
+        val qualityTag = if (item.audioOnly) "" else "%(height& [{}p]|)s"
+        val outTemplate = if (isPl && prefs.organizePlaylists) {
+            val dir = File(baseDir, sanitize(item.playlistTitle ?: "Playlist"))
+            "${dir.absolutePath}/%(playlist_index|0)02d - %(title).120B$qualityTag.%(ext)s"
         } else {
-            outTemplate = "${baseDir.absolutePath}/%(title).100B.%(ext)s"
+            "${baseDir.absolutePath}/%(title).120B$qualityTag.%(ext)s"
         }
 
-        return YoutubeDLRequest(item.url).apply {
-            addOption("-o", outTemplate)
-            addOption("--no-mtime")
-            addOption("--no-warnings")
-            addOption("--no-check-certificates")
-            addOption("--restrict-filenames")
-            addOption("--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
-            // Anti-freeze, high-speed multi-threading and anti-throttling
-            addOption("-N", "4")
-            addOption("--http-chunk-size", "10M")
-            addOption("--buffer-size", "64K")
-            addOption("--retries", "10")
-            addOption("--fragment-retries", "10")
-            addOption("--file-access-retries", "5")
-            addOption("--retry-sleep", "fragment:exp=1:10")
-            addOption("--geo-bypass")
-            addOption("--extractor-args", "instagram:app_id=ios;twitter:api=syndication;youtube:player_client=android,web;skip=dash,translated_subs")
+        return buildList {
+            addAll(Engine.commonOptions(ctx, item.url))
+            addAll(strategy.options)
+
+            add(Opt("-o", outTemplate))
+            add(Opt("--no-mtime"))
+            // Keeps Arabic and other non-Latin titles readable; only characters the
+            // storage layer rejects are replaced (--restrict-filenames turned them into "_").
+            add(Opt("--windows-filenames"))
+            add(Opt("--embed-metadata"))
+
+            // Anti-freeze, multi-threaded and anti-throttling.
+            add(Opt("-N", "4"))
+            add(Opt("--http-chunk-size", "10M"))
+            add(Opt("--buffer-size", "64K"))
+            add(Opt("--retries", "10"))
+            add(Opt("--fragment-retries", "10"))
+            add(Opt("--file-access-retries", "5"))
+            add(Opt("--retry-sleep", "fragment:exp=1:10"))
 
             if (isPl) {
-                addOption("--yes-playlist")
-                addOption("--ignore-errors")
-                addOption("--no-abort-on-error")
-                if (item.playlistItems != null) {
-                    addOption("--playlist-items", item.playlistItems)
-                }
+                add(Opt("--yes-playlist"))
+                add(Opt("--ignore-errors"))
+                add(Opt("--no-abort-on-error"))
+                item.playlistItems?.let { add(Opt("--playlist-items", it)) }
             } else {
-                addOption("--no-playlist")
+                add(Opt("--no-playlist"))
             }
 
-            if (isTikTok(item.url)) {
-                addOption("--referer", "https://www.tiktok.com/")
-            }
+            add(Opt("-f", FormatPlanner.selector(item, strategy.relaxFormat)))
 
             if (item.audioOnly) {
-                addOption("-x")
-                addOption("--audio-format", "mp3")
-                addOption("--audio-quality", "0")
+                add(Opt("-x"))
+                add(Opt("--audio-format", item.audioContainer))
+                add(Opt("--audio-quality", "0"))
             } else {
-                // Ensure 100% hardware decoding compatibility on Samsung devices (H.264 + AAC in MP4):
-                addOption("-S", "vcodec:h264,lang,quality,res,fps,hdr:12,acodec:m4a,acodec:aac")
-                val fmt = when (item.quality) {
-                    "1080" -> "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
-                    "720"  -> "bestvideo[height<=720]+bestaudio/best[height<=720]/best"
-                    "480"  -> "bestvideo[height<=480]+bestaudio/best[height<=480]/best"
-                    else   -> "bestvideo+bestaudio/best"
+                if (item.videoFormatId == null || strategy.relaxFormat) {
+                    add(Opt("-S", FormatPlanner.SORT_ORDER))
                 }
-                addOption("-f", fmt)
-                addOption("--merge-output-format", "mp4")
-                addOption("--remux-video", "mp4")
-                addOption("--postprocessor-args", "ffmpeg:-movflags +faststart")
+                // mp4 whenever the streams allow it (best compatibility), mkv otherwise.
+                // No muxer-specific ffmpeg flags here: mkv would reject "-movflags".
+                add(Opt("--merge-output-format", "mp4/mkv"))
             }
         }
     }

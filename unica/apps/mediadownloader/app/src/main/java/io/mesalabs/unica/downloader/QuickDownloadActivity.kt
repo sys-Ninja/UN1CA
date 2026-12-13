@@ -3,6 +3,8 @@ package io.mesalabs.unica.downloader
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.text.format.DateUtils
+import android.text.format.Formatter
 import android.util.Patterns
 import android.view.View
 import android.widget.CheckBox
@@ -11,24 +13,44 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import coil.load
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import io.mesalabs.unica.downloader.databinding.ItemQualityRowBinding
 import io.mesalabs.unica.downloader.databinding.SheetQuickDownloadBinding
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.UUID
 
 class QuickDownloadActivity : AppCompatActivity() {
 
+    /** One line of the quality list: either a probed format or a generic preset. */
+    private data class Row(
+        val key: String,
+        val title: String,
+        val subtitle: String,
+        val best: Boolean,
+        val video: VideoOption?,
+        val height: Int?,
+    )
+
     private lateinit var binding: SheetQuickDownloadBinding
     private lateinit var dialog: BottomSheetDialog
-    private var meta: VideoMeta? = null
-    private var fastMeta: FastMeta? = null
     private var url: String? = null
+    private var fastMeta: FastMeta? = null
+    private var probe: ProbeResult? = null
+    private var probeFailed = false
+    private var probeJob: Job? = null
     private val checkboxes = mutableListOf<CheckBox>()
 
-    private var selectedQuality: String = "best"
-    private var selectedAudioOnly: Boolean = false
+    private var audioOnly = false
+    private var selectedKey: String? = null
+    private var selectedTrack: AudioTrack? = null
+    private var audioContainer = "mp3"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,81 +72,80 @@ class QuickDownloadActivity : AppCompatActivity() {
         dialog = BottomSheetDialog(this)
         dialog.setContentView(binding.root)
         dialog.setOnDismissListener { finish() }
+        dialog.behavior.skipCollapsed = true
+        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
 
-        // Open Bottom Sheet IMMEDIATELY (0 ms delay)
+        // Open the sheet immediately; details stream in afterwards.
         dialog.show()
 
-        // Display initial domain / title
-        val host = try { Uri.parse(url).host?.removePrefix("www.")?.removePrefix("m.") ?: "" } catch (_: Exception) { "" }
-        binding.title.text = if (host.isNotBlank()) host.uppercase() else url
-        binding.subtitle.text = url
-        binding.progress.visibility = View.VISIBLE
-        binding.actions.visibility = View.VISIBLE
+        audioOnly = prefs.defaultType == "audio"
+        audioContainer = prefs.lastAudioFormat.takeIf { it == "m4a" } ?: "mp3"
 
-        // Configure default quality from settings
-        selectedAudioOnly = (prefs.defaultType == "audio")
-        selectedQuality = prefs.defaultQuality
-
-        if (selectedAudioOnly) {
-            binding.chipAudio.isChecked = true
-        } else {
-            when (selectedQuality) {
-                "1080" -> binding.chip1080.isChecked = true
-                "720"  -> binding.chip720.isChecked = true
-                "480"  -> binding.chip480.isChecked = true
-                else   -> binding.chipBest.isChecked = true
+        binding.modeToggle.check(if (audioOnly) R.id.btnModeAudio else R.id.btnModeVideo)
+        binding.modeToggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isChecked) {
+                audioOnly = checkedId == R.id.btnModeAudio
+                render()
             }
         }
-        updateDownloadButtonText()
 
-        // Direct chip click listeners (safe, no SAM resolution issues)
-        binding.chipBest.setOnClickListener {
-            selectedQuality = "best"
-            selectedAudioOnly = false
-            updateDownloadButtonText()
-        }
-        binding.chip1080.setOnClickListener {
-            selectedQuality = "1080"
-            selectedAudioOnly = false
-            updateDownloadButtonText()
-        }
-        binding.chip720.setOnClickListener {
-            selectedQuality = "720"
-            selectedAudioOnly = false
-            updateDownloadButtonText()
-        }
-        binding.chip480.setOnClickListener {
-            selectedQuality = "480"
-            selectedAudioOnly = false
-            updateDownloadButtonText()
-        }
-        binding.chipAudio.setOnClickListener {
-            selectedQuality = "best"
-            selectedAudioOnly = true
-            updateDownloadButtonText()
-        }
+        binding.chipMp3.setOnClickListener { audioContainer = "mp3"; updateDownloadButton() }
+        binding.chipM4a.setOnClickListener { audioContainer = "m4a"; updateDownloadButton() }
+        if (audioContainer == "m4a") binding.chipM4a.isChecked = true else binding.chipMp3.isChecked = true
 
+        binding.audioTrackRow.setOnClickListener { pickAudioTrack() }
         binding.btnDownload.setOnClickListener { start() }
         binding.btnDownloads.setOnClickListener {
             startActivity(Intent(this, DownloadsActivity::class.java))
             dialog.dismiss()
         }
 
-        // 1. Instant extraction (100-200ms like SnapTube)
-        fastExtract(url!!)
-
-        // 2. Full metadata extraction for playlists and streams
-        loadMeta(url!!)
+        beginLoading(url!!)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val newUrl = extractUrl(intent) ?: return
+        if (newUrl == url) return
+        url = newUrl
+        beginLoading(newUrl)
+    }
+
+    private fun beginLoading(targetUrl: String) {
+        probeJob?.cancel()
+        probe = null
+        probeFailed = false
+        fastMeta = null
+        selectedKey = null
+        selectedTrack = null
+        checkboxes.clear()
+
+        binding.playlistGroup.visibility = View.GONE
+        binding.progress.visibility = View.VISIBLE
+        binding.durationBadge.visibility = View.GONE
+        binding.thumbnail.setImageDrawable(null)
+
+        val host = hostOf(targetUrl)
+        binding.title.text = if (host.isNotBlank()) host.uppercase() else targetUrl
+        binding.subtitle.text = targetUrl
+
+        showHint(loading = true, text = getString(R.string.loading_formats))
+        render()
+
+        fastExtract(targetUrl)
+        loadProbe(targetUrl)
+    }
+
+    // ------------------------------------------------------------ data loading
+
+    /** Title and thumbnail within ~200 ms, long before the full format list is ready. */
     private fun fastExtract(targetUrl: String) {
         lifecycleScope.launch {
-            val quickThumb = FastMetaExtractor.getQuickThumbnail(targetUrl)
-            if (quickThumb != null) {
-                binding.thumbnail.load(quickThumb) { crossfade(200) }
+            FastMetaExtractor.getQuickThumbnail(targetUrl)?.let {
+                binding.thumbnail.load(it) { crossfade(200) }
             }
             val fMeta = FastMetaExtractor.extract(targetUrl)
-            if (fMeta != null && !isFinishing) {
+            if (fMeta != null && !isFinishing && probe == null && targetUrl == url) {
                 fastMeta = fMeta
                 binding.title.text = fMeta.title
                 binding.subtitle.text = fMeta.siteName
@@ -136,101 +157,210 @@ class QuickDownloadActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateDownloadButtonText() {
-        binding.btnDownload.text = when {
-            selectedAudioOnly -> getString(R.string.btn_audio_only)
-            selectedQuality == "best" -> getString(R.string.btn_best_video)
-            else -> getString(R.string.btn_download_now) + " (" + selectedQuality + "p)"
-        }
-        binding.btnDownload.setIconResource(
-            if (selectedAudioOnly) android.R.drawable.ic_media_play else android.R.drawable.stat_sys_download
-        )
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        val newUrl = extractUrl(intent) ?: return
-        if (newUrl == url) return
-        url = newUrl
-
-        meta = null
-        fastMeta = null
-        checkboxes.clear()
-        binding.playlistGroup.visibility = View.GONE
-        binding.progress.visibility = View.VISIBLE
-
-        val host = try { Uri.parse(newUrl).host?.removePrefix("www.")?.removePrefix("m.") ?: "" } catch (_: Exception) { "" }
-        binding.title.text = if (host.isNotBlank()) host.uppercase() else newUrl
-        binding.subtitle.text = newUrl
-        binding.thumbnail.setImageDrawable(null)
-
-        fastExtract(newUrl)
-        loadMeta(newUrl)
-    }
-
-    private fun extractUrl(intent: Intent): String? {
-        val text = when (intent.action) {
-            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
-            Intent.ACTION_VIEW -> intent.dataString
-            else -> intent.getStringExtra(Intent.EXTRA_TEXT) ?: intent.dataString
-        } ?: return null
-        val m = Patterns.WEB_URL.matcher(text)
-        while (m.find()) {
-            val u = m.group() ?: continue
-            if (u.startsWith("http")) return u
-        }
-        return null
-    }
-
-    private fun loadMeta(url: String) {
-        lifecycleScope.launch(Dispatchers.IO) {
+    private fun loadProbe(targetUrl: String) {
+        probeJob = lifecycleScope.launch(Dispatchers.IO) {
             try {
-                var tries = 0
-                while (!App.instance.libReady && tries < 100) {
-                    Thread.sleep(50); tries++
+                var waited = 0
+                while (!App.instance.libReady && waited < 200) {
+                    delay(50)
+                    waited++
                 }
-                val m = DownloadRepo.fetchMeta(url)
-
+                val result = MediaProbe.probe(App.instance, targetUrl)
                 withContext(Dispatchers.Main) {
-                    if (isFinishing) return@withContext
-                    meta = m
-                    binding.progress.visibility = View.GONE
-                    binding.title.text = m.title
-                    val host = try { Uri.parse(url).host?.removePrefix("www.")?.removePrefix("m.") ?: "" } catch (_: Exception) { "" }
-                    binding.subtitle.text = host.uppercase()
-
-                    if (m.isPlaylist) setupPlaylistUi(m)
+                    if (isFinishing || targetUrl != url) return@withContext
+                    probe = result
+                    onProbeReady(result)
                 }
-
-                // Load high quality thumbnail smoothly via Coil
-                if (!m.thumbnail.isNullOrBlank()) {
-                    withContext(Dispatchers.Main) {
-                        if (!isFinishing) {
-                            binding.thumbnail.load(m.thumbnail) {
-                                crossfade(300)
-                            }
-                        }
-                    }
-                }
-            } catch (_: Exception) {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    if (isFinishing) return@withContext
+                    if (isFinishing || targetUrl != url) return@withContext
+                    probeFailed = true
                     binding.progress.visibility = View.GONE
+                    showHint(loading = false, text = getString(R.string.formats_failed))
+                    render()
                 }
             }
         }
     }
 
-    private fun setupPlaylistUi(m: VideoMeta) {
+    private fun onProbeReady(p: ProbeResult) {
+        binding.progress.visibility = View.GONE
+        binding.title.text = p.title
+        binding.subtitle.text = listOfNotNull(hostOf(p.url).uppercase().ifBlank { null }, p.uploader)
+            .joinToString(" · ")
+        if (p.durationSec > 0) {
+            binding.durationBadge.text = DateUtils.formatElapsedTime(p.durationSec)
+            binding.durationBadge.visibility = View.VISIBLE
+        }
+        if (!p.thumbnail.isNullOrBlank()) {
+            binding.thumbnail.load(p.thumbnail) { crossfade(300) }
+        }
+        if (p.isPlaylist) setupPlaylistUi(p)
+
+        selectedTrack = chooseDefaultTrack(p.audioTracks)
+        showHint(loading = false, text = "")
+        render()
+    }
+
+    /** Last language the user picked wins; otherwise the first (original) track. */
+    private fun chooseDefaultTrack(tracks: List<AudioTrack>): AudioTrack? {
+        if (tracks.isEmpty()) return null
+        val remembered = Prefs.get(this).lastAudioLang
+        if (remembered.isNotBlank()) {
+            tracks.firstOrNull { it.langTag?.substringBefore('-').equals(remembered, ignoreCase = true) }
+                ?.let { return it }
+        }
+        return tracks.first()
+    }
+
+    // ------------------------------------------------------------ rendering
+
+    private fun showHint(loading: Boolean, text: String) {
+        binding.formatsHint.visibility = if (text.isBlank() && !loading) View.GONE else View.VISIBLE
+        binding.formatsSpinner.visibility = if (loading) View.VISIBLE else View.GONE
+        binding.formatsHintText.text = text
+    }
+
+    private fun render() {
+        val p = probe
+        val videoMode = !audioOnly
+
+        binding.qualityHeader.visibility = if (videoMode) View.VISIBLE else View.GONE
+        binding.qualityList.visibility = if (videoMode) View.VISIBLE else View.GONE
+        binding.audioFormatGroup.visibility = if (videoMode) View.GONE else View.VISIBLE
+        binding.audioTrackRow.visibility =
+            if (p != null && !p.isPlaylist && p.audioTracks.size > 1) View.VISIBLE else View.GONE
+
+        if (videoMode) buildQualityRows()
+        updateTrackValue()
+        updateDownloadButton()
+    }
+
+    private fun buildRows(): List<Row> {
+        val p = probe
+        if (p != null && !p.isPlaylist && p.videoOptions.isNotEmpty()) {
+            return p.videoOptions.mapIndexed { i, v ->
+                Row("v:${v.formatId}", v.label, optionSubtitle(v), i == 0, v, null)
+            }
+        }
+        return listOf(
+            Row("p:0", getString(R.string.quality_best), "", true, null, null),
+            Row("p:1080", "1080p", "", false, null, 1080),
+            Row("p:720", "720p", "", false, null, 720),
+            Row("p:480", "480p", "", false, null, 480),
+            Row("p:360", "360p", "", false, null, 360),
+        )
+    }
+
+    private fun optionSubtitle(v: VideoOption): String {
+        val parts = ArrayList<String>()
+        if (v.codec.isNotBlank()) parts.add(v.codec)
+        v.sizeBytes?.takeIf { it > 0 }?.let { parts.add("~" + Formatter.formatShortFileSize(this, it)) }
+        return parts.joinToString(" · ")
+    }
+
+    private fun defaultRow(rows: List<Row>): Row {
+        val cap = Prefs.get(this).defaultQuality.toIntOrNull()
+        if (cap == null) return rows.first()
+        return rows.firstOrNull { (it.video?.res ?: it.height ?: Int.MAX_VALUE) <= cap } ?: rows.last()
+    }
+
+    private fun currentRow(): Row {
+        val rows = buildRows()
+        return rows.firstOrNull { it.key == selectedKey } ?: defaultRow(rows)
+    }
+
+    private fun buildQualityRows() {
+        val rows = buildRows()
+        val selected = rows.firstOrNull { it.key == selectedKey } ?: defaultRow(rows)
+        selectedKey = selected.key
+
+        binding.qualityList.removeAllViews()
+        for (row in rows) {
+            val rb = ItemQualityRowBinding.inflate(layoutInflater, binding.qualityList, false)
+            rb.rowTitle.text = row.title
+            rb.rowSubtitle.text = row.subtitle
+            rb.rowSubtitle.visibility = if (row.subtitle.isBlank()) View.GONE else View.VISIBLE
+            rb.rowBadge.visibility = if (row.best) View.VISIBLE else View.GONE
+            val isSelected = row.key == selected.key
+            rb.root.isSelected = isSelected
+            rb.rowCheck.visibility = if (isSelected) View.VISIBLE else View.INVISIBLE
+            rb.root.setOnClickListener {
+                selectedKey = row.key
+                buildQualityRows()
+                updateDownloadButton()
+            }
+            binding.qualityList.addView(rb.root)
+        }
+    }
+
+    private fun trackTitle(t: AudioTrack): String {
+        val name = t.langTag
+            ?.let { Locale.forLanguageTag(it).getDisplayName(Locale.getDefault()) }
+            ?.takeIf { it.isNotBlank() }
+            ?: getString(R.string.track_default)
+        val suffix = when (t.kind) {
+            TrackKind.ORIGINAL -> getString(R.string.track_original)
+            TrackKind.DUBBED -> getString(R.string.track_dubbed)
+            TrackKind.AI_DUBBED -> getString(R.string.track_ai_dubbed)
+            TrackKind.NONE -> null
+        }
+        return if (suffix != null) "$name · $suffix" else name
+    }
+
+    private fun updateTrackValue() {
+        binding.audioTrackValue.text = selectedTrack?.let { trackTitle(it) } ?: ""
+    }
+
+    private fun pickAudioTrack() {
+        val tracks = probe?.audioTracks ?: return
+        if (tracks.size < 2) return
+        val checked = tracks.indexOfFirst { it.key == selectedTrack?.key }.coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.pick_audio_title)
+            .setSingleChoiceItems(tracks.map { trackTitle(it) }.toTypedArray(), checked) { d, which ->
+                selectedTrack = tracks[which]
+                Prefs.get(this).lastAudioLang = tracks[which].langTag?.substringBefore('-') ?: ""
+                updateTrackValue()
+                updateDownloadButton()
+                d.dismiss()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun updateDownloadButton() {
+        val label: String
+        val size: Long?
+        if (audioOnly) {
+            label = audioContainer.uppercase()
+            size = selectedTrack?.sizeBytes ?: probe?.bestAudioSize
+        } else {
+            val row = currentRow()
+            label = row.title
+            size = row.video?.sizeBytes
+        }
+        val sizeText = size?.takeIf { it > 0 }?.let { "~" + Formatter.formatShortFileSize(this, it) }
+        binding.btnDownload.text = if (sizeText != null) {
+            getString(R.string.btn_download_fmt_size, label, sizeText)
+        } else {
+            getString(R.string.btn_download_fmt, label)
+        }
+    }
+
+    // ------------------------------------------------------------ playlist
+
+    private fun setupPlaylistUi(p: ProbeResult) {
         binding.playlistGroup.visibility = View.VISIBLE
-        binding.playlistLabel.text =
-            getString(R.string.playlist_detected, m.entries.size)
+        binding.playlistLabel.text = getString(R.string.playlist_detected, p.entries.size)
         binding.optSelect.setOnCheckedChangeListener { _, checked ->
             binding.itemsContainer.visibility = if (checked) View.VISIBLE else View.GONE
         }
         checkboxes.clear()
         binding.itemsContainer.removeAllViews()
-        m.entries.forEach { (idx, title) ->
+        p.entries.forEach { (idx, title) ->
             val cb = CheckBox(this).apply {
                 text = "$idx - $title"
                 isChecked = true
@@ -245,28 +375,29 @@ class QuickDownloadActivity : AppCompatActivity() {
         }
     }
 
+    // ------------------------------------------------------------ start
+
     private fun start() {
         val u = url ?: return
         if (!DownloadRepo.hasSpace(this)) {
             Toast.makeText(this, R.string.low_space, Toast.LENGTH_LONG).show()
             return
         }
-        val m = meta
-        val fMeta = fastMeta
+        val p = probe
         var playlistTitle: String? = null
         var playlistItems: String? = null
 
-        if (m?.isPlaylist == true) {
+        if (p?.isPlaylist == true) {
             when {
-                binding.optAll.isChecked -> playlistTitle = m.playlistTitle
+                binding.optAll.isChecked -> playlistTitle = p.playlistTitle
                 binding.optRange.isChecked -> {
-                    playlistTitle = m.playlistTitle
+                    playlistTitle = p.playlistTitle
                     val from = binding.rangeFrom.text.toString().toIntOrNull() ?: 1
-                    val to = binding.rangeTo.text.toString().toIntOrNull() ?: m.entries.size
+                    val to = binding.rangeTo.text.toString().toIntOrNull() ?: p.entries.size
                     playlistItems = "$from:$to"
                 }
                 binding.optSelect.isChecked -> {
-                    playlistTitle = m.playlistTitle
+                    playlistTitle = p.playlistTitle
                     val sel = checkboxes.filter { it.isChecked }.map { it.tag as Int }
                     if (sel.isEmpty()) {
                         Toast.makeText(this, R.string.select_at_least_one, Toast.LENGTH_SHORT).show()
@@ -277,21 +408,59 @@ class QuickDownloadActivity : AppCompatActivity() {
             }
         }
 
-        val finalTitle = m?.title ?: fMeta?.title ?: u
-        val finalThumb = m?.thumbnail ?: fMeta?.thumbnail ?: FastMetaExtractor.getQuickThumbnail(u)
+        val prefs = Prefs.get(this)
+        val row = currentRow()
+        val video = if (audioOnly) null else row.video
+        val tracks = p?.audioTracks.orEmpty()
+        val track = if (p?.isPlaylist == true) null else selectedTrack
+        // A language is only forced when the video really offers a choice.
+        val forcedLang = if (tracks.size > 1) track?.langTag else null
+        val audioId = track?.let { t ->
+            if (!audioOnly && video?.ext == "mp4" && t.m4aId != null) t.m4aId else t.bestId
+        }
+
+        if (audioOnly) prefs.lastAudioFormat = audioContainer
 
         val item = DownloadItem(
             id = UUID.randomUUID().toString(),
             url = u,
-            title = finalTitle,
-            audioOnly = selectedAudioOnly,
-            quality = selectedQuality,
-            thumbnail = finalThumb,
+            title = p?.title ?: fastMeta?.title ?: u,
+            audioOnly = audioOnly,
+            quality = if (audioOnly) audioContainer else row.title,
+            thumbnail = p?.thumbnail ?: fastMeta?.thumbnail ?: FastMetaExtractor.getQuickThumbnail(u),
             playlistTitle = playlistTitle,
             playlistItems = playlistItems,
+            videoFormatId = video?.formatId,
+            videoMuxed = video?.muxed ?: false,
+            audioFormatId = if (video?.muxed == true) null else audioId,
+            audioLang = forcedLang,
+            heightCap = if (audioOnly) null else (video?.height ?: row.height),
+            audioContainer = audioContainer,
         )
         DownloadService.enqueue(this, item)
         Toast.makeText(this, R.string.download_started, Toast.LENGTH_SHORT).show()
         dialog.dismiss()
+    }
+
+    // ------------------------------------------------------------ helpers
+
+    private fun hostOf(link: String): String = try {
+        Uri.parse(link).host?.removePrefix("www.")?.removePrefix("m.") ?: ""
+    } catch (_: Exception) {
+        ""
+    }
+
+    private fun extractUrl(intent: Intent): String? {
+        val text = when (intent.action) {
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            Intent.ACTION_VIEW -> intent.dataString
+            else -> intent.getStringExtra(Intent.EXTRA_TEXT) ?: intent.dataString
+        } ?: return null
+        val m = Patterns.WEB_URL.matcher(text)
+        while (m.find()) {
+            val u = m.group() ?: continue
+            if (u.startsWith("http")) return u
+        }
+        return null
     }
 }

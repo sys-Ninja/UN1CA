@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bottom Sheet background with One UI 26dp rounded top corners -->
+<!-- Bottom sheet background with One UI 28dp rounded top corners -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="?attr/colorSurface" />
+    <solid android:color="@color/sheet_bg" />
     <corners
-        android:topLeftRadius="26dp"
-        android:topRightRadius="26dp"
+        android:topLeftRadius="28dp"
+        android:topRightRadius="28dp"
         android:bottomLeftRadius="0dp"
         android:bottomRightRadius="0dp" />
 </shape>

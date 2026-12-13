@@ -13,6 +13,16 @@
     <string name="notif_failed">فشل التحميل</string>
     <string name="extract_failed">تعذر التحميل من هذه المنصة حاليًا. قد يعود للعمل بعد التحديث القادم للمستخرجات.</string>
 
+    <string name="notif_retrying">جارٍ تجربة طريقة أخرى (%1$d/%2$d)…</string>
+    <string name="err_private">هذا الفيديو خاص.</string>
+    <string name="err_members">هذا الفيديو لأعضاء القناة فقط.</string>
+    <string name="err_geo">هذا الفيديو غير متاح في منطقتك.</string>
+    <string name="err_login">هذا الموقع يطلب تسجيل الدخول لتحميل هذا الرابط.</string>
+    <string name="err_unsupported">هذا الرابط غير مدعوم.</string>
+    <string name="err_unavailable">تم حذف هذا الفيديو أو أنه غير متاح.</string>
+    <string name="err_network">مشكلة في الشبكة. تحقق من الاتصال وحاول مرة أخرى.</string>
+    <string name="err_no_video">الموقع أعاد الصوت فقط لهذا الرابط، لذلك لم يُحفظ فيديو.</string>
+
     <string name="clip_notif_title">تحميل الرابط اللي نسخته؟</string>
     <string name="clip_monitor_running">مراقبة الروابط تعمل في الخلفية…</string>
     <string name="clip_monitor_stop">إيقاف</string>
@@ -40,8 +50,6 @@
     <string name="sort_name">الاسم</string>
     <string name="items_stat">%1$d ملفات • %2$s</string>
 
-    <string name="btn_best_video">تحميل الفيديو (أفضل جودة)</string>
-    <string name="btn_audio_only">صوت فقط (MP3)</string>
 
     <string name="playlist_detected">تم اكتشاف قائمة تشغيل (%1$d عنصر)</string>
     <string name="playlist_all">تحميل الكل</string>
@@ -81,12 +89,22 @@
     <string name="update_failed">فشل التحديث</string>
     <string name="pref_universal_extractor">الوضع الشامل (دعم جميع المواقع)</string>
     <string name="pref_universal_extractor_sum">التعرف التلقائي على روابط الفيديو من أي موقع تدعمه المكتبة</string>
-    <string name="quality_best_chip">🌟 أفضل جودة</string>
-    <string name="quality_1080_chip">1080p</string>
-    <string name="quality_720_chip">720p</string>
-    <string name="quality_480_chip">480p</string>
-    <string name="quality_audio_chip">🎵 صوت MP3</string>
     <string name="btn_download_now">تحميل</string>
-    <string name="btn_download_with_quality">تحميل (%1)</string>
-    <string name="quality_header">الجودة:</string>
+
+    <string name="mode_video">فيديو</string>
+    <string name="mode_audio">صوت</string>
+    <string name="section_quality">الجودة</string>
+    <string name="audio_language">لغة الصوت</string>
+    <string name="pick_audio_title">اختر لغة الصوت</string>
+    <string name="track_default">الافتراضي</string>
+    <string name="track_original">الأصلي</string>
+    <string name="track_dubbed">مدبلج</string>
+    <string name="track_ai_dubbed">دبلجة آلية</string>
+    <string name="badge_best">الأفضل</string>
+    <string name="loading_formats">جارٍ قراءة كل الجودات المتاحة…</string>
+    <string name="formats_failed">تعذر قراءة كل الجودات. تم عرض الخيارات القياسية.</string>
+    <string name="audio_mp3">MP3</string>
+    <string name="audio_m4a">M4A (AAC)</string>
+    <string name="btn_download_fmt">تحميل · %1$s</string>
+    <string name="btn_download_fmt_size">تحميل · %1$s · %2$s</string>
 </resources>

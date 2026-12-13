@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "version": 1,
+  "channel": "nightly",
+  "commonOptions": [
+    ["--remote-components", "ejs:github"],
+    ["--socket-timeout", "20"],
+    ["--extractor-retries", "3"],
+    ["--geo-bypass"]
+  ],
+  "strategies": [
+    { "name": "default" },
+    { "name": "refresh", "updateFirst": true },
+    {
+      "name": "alt-clients",
+      "options": [["--extractor-args", "youtube:player_client=tv,web_safari,mweb"]]
+    },
+    {
+      "name": "compat",
+      "relaxFormat": true,
+      "options": [
+        ["--extractor-args", "youtube:player_client=android_vr,web_embedded,tv_simply"],
+        ["--no-check-certificates"],
+        ["--force-ipv4"]
+      ]
+    }
+  ],
+  "fatal": [
+    "private video",
+    "video is private",
+    "members-only",
+    "join this channel",
+    "has been removed",
+    "copyright",
+    "unsupported url",
+    "not available in your country"
+  ]
+}
