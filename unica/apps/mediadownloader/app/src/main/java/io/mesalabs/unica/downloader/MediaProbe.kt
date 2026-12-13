@@ -234,9 +234,14 @@ object MediaProbe {
 
         val audioSize = bestAudioFor(formats)
         return groups.map { (key, list) ->
-            // Prefer the codec the phone decodes in hardware, then the highest bitrate.
+            // Prefer the codec the phone decodes in hardware, then a video-only stream (so any
+            // audio language can be merged in), then the highest bitrate.
             val best = list.sortedWith(
-                compareBy<Fmt>({ codecRank(it.vcodec) }, { -(it.tbr ?: 0.0) })
+                compareBy<Fmt>(
+                    { codecRank(it.vcodec) },
+                    { if (it.muxed) 1 else 0 },
+                    { -(it.tbr ?: 0.0) },
+                )
             ).first()
             VideoOption(
                 res = key.first,

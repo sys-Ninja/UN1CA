@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One UI inspired palette. Night variants live in values-night/colors.xml. -->
+<resources>
+    <color name="oneui_primary">#0381FE</color>
+    <color name="oneui_on_primary">#FFFFFF</color>
+    <color name="oneui_primary_container">#D9EAFF</color>
+    <color name="oneui_on_primary_container">#00366B</color>
+
+    <color name="sheet_bg">#FAFAFA</color>
+    <color name="sheet_row">#F0F0F0</color>
+    <color name="sheet_row_selected">#1A0381FE</color>
+    <color name="sheet_text_secondary">#66000000</color>
+    <color name="sheet_handle">#33000000</color>
+
+    <color name="badge_scrim">#99000000</color>
+    <color name="badge_text">#FFFFFF</color>
+</resources>

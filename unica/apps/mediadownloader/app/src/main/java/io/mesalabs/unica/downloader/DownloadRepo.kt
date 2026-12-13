@@ -40,15 +40,6 @@ data class DownloadItem(
     val audioContainer: String = "mp3",
 )
 
-data class VideoMeta(
-    val url: String,
-    val title: String,
-    val thumbnail: String?,
-    val isPlaylist: Boolean,
-    val playlistTitle: String?,
-    val entries: List<Pair<Int, String>>,
-)
-
 object DownloadRepo {
 
     private val items = LinkedHashMap<String, DownloadItem>()
@@ -157,19 +148,6 @@ object DownloadRepo {
             return "https://i.ytimg.com/vi/${id}/hqdefault.jpg"
         }
         return null
-    }
-
-    /** Lightweight view of [ProbeResult] kept for callers that only need title/playlist data. */
-    fun fetchMeta(url: String): VideoMeta {
-        val r = MediaProbe.probe(App.instance, url)
-        return VideoMeta(
-            url = url,
-            title = r.title,
-            thumbnail = r.thumbnail,
-            isPlaylist = r.isPlaylist,
-            playlistTitle = r.playlistTitle,
-            entries = r.entries,
-        )
     }
 
     fun sanitize(name: String): String =

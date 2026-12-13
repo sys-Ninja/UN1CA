@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="oneui_primary">#3E91FF</color>
+    <color name="oneui_on_primary">#001B3A</color>
+    <color name="oneui_primary_container">#1F3B63</color>
+    <color name="oneui_on_primary_container">#D9EAFF</color>
+
+    <color name="sheet_bg">#1E1E1E</color>
+    <color name="sheet_row">#2B2B2B</color>
+    <color name="sheet_row_selected">#333E91FF</color>
+    <color name="sheet_text_secondary">#A6FFFFFF</color>
+    <color name="sheet_handle">#55FFFFFF</color>
+</resources>
