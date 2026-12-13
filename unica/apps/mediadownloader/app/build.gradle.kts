@@ -11,8 +11,8 @@ android {
         applicationId = "io.mesalabs.unica.downloader"
         minSdk = 34
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -32,6 +32,10 @@ android {
         release {
             isMinifyEnabled = false
         }
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 
     compileOptions {
@@ -57,4 +61,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     // Thumbnail loading for download notifications
     implementation("io.coil-kt:coil:2.7.0")
+
+    // Pure-JVM tests for the engine logic (format planning, probing, profile rules).
+    testImplementation("junit:junit:4.13.2")
+    // Real org.json: the android.jar copy is a stub on the JVM.
+    testImplementation("org.json:json:20240303")
 }
