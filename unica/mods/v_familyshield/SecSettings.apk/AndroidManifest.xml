@@ -1,0 +1,7 @@
+/application>/i
+        <service android:exported="false" android:name="io.mesalabs.unica.settings.familyshield.FamilyShieldGuardJobService" android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <receiver android:exported="true" android:name="io.mesalabs.unica.settings.familyshield.FamilyShieldBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+            </intent-filter>
+        </receiver>

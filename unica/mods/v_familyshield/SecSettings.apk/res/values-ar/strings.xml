@@ -2,7 +2,11 @@
 <resources>
     <string name="unica_family_settings_title">درع حماية العائلة</string>
     <string name="unica_family_enabled_title">تفعيل درع حماية العائلة</string>
-    <string name="unica_family_enabled_summary">حظر كافة المواقع الإباحية، المحتوى الخبيث، والنطاقات غير الآمنة</string>
+    <string name="unica_family_enabled_summary">حظر كافة المواقع الإباحية، المحتوى الخبيث، والنطاقات غير الآمنة. بعد التفعيل لا يمكن إيقافه أو تغيير الـ DNS الخاص به إلا بعمل فورمات للهاتف
+    <string name="unica_family_lock_title">إيقاف درع حماية العائلة؟</string>
+    <string name="unica_family_lock_msg">لا يمكن إيقاف درع حماية العائلة بشكل مباشر. لإيقافه يجب مسح الهاتف بالكامل بعمل فورمات (إعادة ضبط المصنع). سيتم حذف كل التطبيقات والحسابات والصور والملفات نهائياً، وسيعاد تشغيل الهاتف. لا يمكن التراجع عن ذلك.</string>
+    <string name="unica_family_lock_positive">فورمات وإيقاف الحماية</string>
+    <string name="unica_family_lock_negative">إبقاء الحماية مفعّلة</string>
     <string name="unica_family_protection_category">خيارات الأمان والفلترة</string>
     <string name="unica_family_safesearch_title">فرض البحث الآمن (SafeSearch)</string>
     <string name="unica_family_safesearch_summary">إجبار تفعيل البحث الآمن على Google و Bing ووضع تقييد المحتوى على YouTube</string>
