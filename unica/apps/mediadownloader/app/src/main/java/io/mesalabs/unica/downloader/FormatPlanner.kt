@@ -6,10 +6,19 @@ package io.mesalabs.unica.downloader
  * The selector is a fallback chain: the exact format ids that were probed come first,
  * then language/height filters, then looser filters. A format id that expired between
  * probing and downloading therefore degrades gracefully instead of failing the download.
- * Every video alternative uses `bv*`/`ba`, never a bare `b`, so a result without a
- * picture can only happen when the site itself exposes no video.
+ * Every video alternative names a video id, uses `bv*`, or is a muxed `b` that is required
+ * to carry a picture, so a video request can never be answered with an audio-only format.
+ * When the site exposes no video at all, the selector fails and the next strategy runs.
  */
 object FormatPlanner {
+
+    /**
+     * Muxed fallback for a video request without a height cap. A bare `b` is not safe: when a
+     * site lists only audio formats (YouTube does this when it withholds the video streams),
+     * yt-dlp reads `b` as "the best of whatever exists" and hands back an audio file.
+     * `?` keeps formats whose codec is unknown, which some muxed-only sites report.
+     */
+    private const val MUXED_WITH_PICTURE = "b[vcodec!=?none]"
 
     fun selector(item: DownloadItem, relaxed: Boolean): String {
         val lang = item.audioLang
@@ -45,7 +54,7 @@ object FormatPlanner {
         }
         if (!relaxed && langAudio != null) parts.add("bv*$capFilter+$langAudio")
         parts.add("bv*$capFilter+ba")
-        parts.add("b$capFilter")
+        parts.add(if (cap != null) "b$capFilter" else MUXED_WITH_PICTURE)
         if (cap != null) parts.add("bv*+ba")
         return parts.distinct().joinToString("/")
     }

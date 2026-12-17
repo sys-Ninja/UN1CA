@@ -199,7 +199,7 @@ class DownloadService : Service() {
             it.error = reason
         }
         nm.cancel(item.id.hashCode())
-        notifyFailed(item, Engine.friendlyError(this, reason))
+        notifyFailed(item, Engine.friendlyError(this, reason, item.audioOnly))
     }
 
     /** Files this run produced, including ones yt-dlp reported as already present. */
