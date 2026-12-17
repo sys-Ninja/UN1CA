@@ -42,7 +42,7 @@ class EngineLogicTest {
 
     @Test
     fun bestWithNoProbeUsesPlainSelector() {
-        assertEquals("bv*+ba/b", FormatPlanner.selector(item(), relaxed = false))
+        assertEquals("bv*+ba/b[vcodec!=?none]", FormatPlanner.selector(item(), relaxed = false))
     }
 
     @Test
@@ -86,6 +86,30 @@ class EngineLogicTest {
         sel.split('/').forEach { alt ->
             assertTrue(alt, alt.startsWith("137") || alt.startsWith("bv*") || alt.startsWith("b["))
         }
+    }
+
+    @Test
+    fun videoRequestNeverFallsBackToABareBestOrBareAudio() {
+        // A bare "b" is answered with an audio file when the site lists only audio formats.
+        val items = listOf(
+            item(),
+            item(quality = "720"),
+            item(cap = 1080, videoId = "137", audioId = "140-0"),
+            item(videoId = "18", muxed = true, cap = 360),
+            item(videoId = "313", audioId = "251-9", lang = "ar"),
+        )
+        for (planned in items) for (relaxed in listOf(false, true)) {
+            FormatPlanner.selector(planned, relaxed).split('/').forEach { alt ->
+                assertFalse("bare '$alt' can pick audio only", alt == "b" || alt == "ba" || alt.startsWith("ba["))
+            }
+        }
+    }
+
+    @Test
+    fun uncappedMuxedFallbackMustCarryAPicture() {
+        assertTrue(FormatPlanner.selector(item(), relaxed = false).endsWith("/b[vcodec!=?none]"))
+        assertTrue(FormatPlanner.selector(item(videoId = "313", audioId = "251-9"), relaxed = true)
+            .endsWith("/b[vcodec!=?none]"))
     }
 
     // ---------------------------------------------------------------- MediaProbe

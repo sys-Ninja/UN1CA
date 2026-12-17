@@ -110,10 +110,12 @@ object Engine {
     }
 
     /** Maps a raw failure to a localized, human sentence. */
-    fun friendlyError(ctx: Context, cleaned: String?): String {
+    fun friendlyError(ctx: Context, cleaned: String?, audioOnly: Boolean = false): String {
         val lower = cleaned?.lowercase().orEmpty()
         val res = when {
             lower == MARK_NO_VIDEO -> R.string.err_no_video
+            // A video request has no video-capable format left: the site only offered audio.
+            !audioOnly && lower.contains("requested format is not available") -> R.string.err_no_video
             lower.contains("private") -> R.string.err_private
             lower.contains("members-only") || lower.contains("join this channel") -> R.string.err_members
             lower.contains("not available in your country") || lower.contains("geo") -> R.string.err_geo
