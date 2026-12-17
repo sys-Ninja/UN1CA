@@ -28,3 +28,11 @@ while IFS= read -r f; do
 done < <(find "$MODPATH/SecSettings.apk" -type f)
 
 unset PATCH_INST CONTENT
+
+# The Private DNS guard re-arms itself after every boot, which needs this permission
+APK_MANIFEST="$APKTOOL_DIR/system/priv-app/SecSettings/SecSettings.apk/AndroidManifest.xml"
+if ! grep -q "android.permission.RECEIVE_BOOT_COMPLETED" "$APK_MANIFEST"; then
+    LOG "- Adding RECEIVE_BOOT_COMPLETED to /system/system/priv-app/SecSettings.apk"
+    sed -i '/<\/manifest>/i\    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>' "$APK_MANIFEST"
+fi
+unset APK_MANIFEST

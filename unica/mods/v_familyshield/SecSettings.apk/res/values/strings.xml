@@ -2,7 +2,11 @@
 <resources>
     <string name="unica_family_settings_title">Family Shield</string>
     <string name="unica_family_enabled_title">Enable Family Shield</string>
-    <string name="unica_family_enabled_summary">Block all adult websites, explicit content, and malicious domains globally</string>
+    <string name="unica_family_enabled_summary">Block all adult websites, explicit content, and malicious domains globally. Once turned on, it and its Private DNS cannot be changed or turned off except by a factory reset</string>
+    <string name="unica_family_lock_title">Turn off Family Shield?</string>
+    <string name="unica_family_lock_msg">Family Shield cannot be turned off on its own. To turn it off, this phone must be erased with a factory reset. All apps, accounts, photos, and files will be permanently deleted, and the phone will restart. This cannot be undone.</string>
+    <string name="unica_family_lock_positive">Erase and turn off</string>
+    <string name="unica_family_lock_negative">Keep protection on</string>
     <string name="unica_family_protection_category">Protection &amp; Safety</string>
     <string name="unica_family_safesearch_title">Enforce SafeSearch</string>
     <string name="unica_family_safesearch_summary">Force strict SafeSearch on Google, Bing, and YouTube Restricted Mode</string>
